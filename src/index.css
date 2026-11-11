@@ -1,0 +1,36 @@
+/* Global basics only. Everything visual comes from src/Theme/Theme.js. */
+html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    overflow-x: hidden;
+}
+
+:focus-visible {
+    outline: 2px solid #2e4a62;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
+
+/* Invoice printing: only the A4 sheet. */
+@media print {
+    @page { size: A4; margin: 12mm; }
+    body { background: #fff !important; }
+    aside, header, .no-print, .MuiSnackbar-root { display: none !important; }
+    main { padding: 0 !important; max-width: none !important; }
+    #invoice-sheet { border: 0 !important; box-shadow: none !important; padding: 0 !important; max-width: none !important; }
+}
