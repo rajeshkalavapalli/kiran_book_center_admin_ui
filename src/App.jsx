@@ -13,6 +13,7 @@ import { CustomerDetail, CustomersList } from "./Pages/Customers/Customers";
 import { InvoiceView, InvoicesList } from "./Pages/Invoices/Invoices";
 import Reports from "./Pages/Reports/Reports";
 import Settings from "./Pages/Settings/Settings";
+import HomePage from "./Pages/HomePage/HomePage";
 
 function App() {
     return (
@@ -35,6 +36,7 @@ function App() {
                     <Route path="/categories" element={<Categories />} />
                     <Route path="/stock" element={<Stock />} />
                     <Route path="/reports" element={<Reports />} />
+                    <Route path="/home-page" element={<HomePage />} />
                     <Route path="/settings" element={<Settings />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />

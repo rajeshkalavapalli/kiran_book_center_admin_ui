@@ -12,7 +12,18 @@ export const isPincode = (v) => /^[1-9]\d{5}$/.test(String(v || "").trim());
 export const isEmail = (v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(v).trim());
 export const isGstin = (v) => !v || /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(v).trim().toUpperCase());
 
-export const PAYMENT_LABEL = { COD: "Cash on delivery", UPI_LATER: "Pay later via UPI", RAZORPAY: "Paid online" };
+export const PAYMENT_LABEL = {
+    COD: "Cash on delivery",
+    UPI_LATER: "Pay later via UPI",
+    RAZORPAY: "Paid online",
+    // paid quotes (book requests and bulk enquiries), by how the money came in
+    QUOTE_UPI: "Quotes · UPI",
+    QUOTE_BANK: "Quotes · bank transfer",
+    QUOTE_CASH: "Quotes · cash",
+    QUOTE_COD: "Quotes · cash",
+    QUOTE_RAZORPAY: "Quotes · online",
+    QUOTE_OTHER: "Quotes · other",
+};
 export const PAYMENT_STATUS_LABEL = { PENDING: "Payment pending", PAID: "Paid", REFUNDED: "Refunded" };
 
 // Order steps the customer sees, per fulfilment type.
@@ -27,7 +38,7 @@ export const ORDER_STATUS_LABEL = {
     SHIPPED: "Shipped",
     DELIVERED: "Delivered",
     READY_FOR_PICKUP: "Ready for pickup",
-    PICKED_UP: "Picked up",
+    PICKED_UP: "Collected from the shop",
     CANCELLED: "Cancelled",
 };
 // The customer may cancel until the parcel is packed / ready.
@@ -45,7 +56,7 @@ export const REQUEST_STATUS_LABEL = {
     DISPATCHED: "Dispatched",
     DELIVERED: "Delivered",
     READY_FOR_PICKUP: "Ready for pickup",
-    PICKED_UP: "Picked up",
+    PICKED_UP: "Collected from the shop",
     REJECTED: "Not available",
     CANCELLED: "Cancelled",
 };

@@ -138,7 +138,7 @@ export function CustomerDetail() {
                             empty="No requests."
                             columns={[
                                 { key: "n", label: "Request", render: (r) => <Box sx={{ fontFamily: brand.font.mono, fontSize: 13 }}>{r.RequestNo}</Box> },
-                                { key: "w", label: "What", render: (r) => (r.RequestType === "BULK" ? `Bulk · ${r.InstitutionName}` : r.Items[0]?.Title) },
+                                { key: "w", label: "What", render: (r) => (r.RequestType === "BULK" ? `Bulk · ${r.InstitutionName}` : r.FirstTitle || "List attached") },
                                 { key: "s", label: "Status", render: (r) => <StatusStamp status={r.Status} label={REQUEST_STATUS_LABEL[r.Status]} /> },
                                 { key: "t", label: "Quote", align: "right", render: (r) => (r.QuoteTotal != null ? rupees(r.QuoteTotal) : "–") },
                             ]}

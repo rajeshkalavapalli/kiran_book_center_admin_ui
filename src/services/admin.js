@@ -65,6 +65,7 @@ const request = async (method, path, body) => {
 const get = (path) => request("GET", path);
 const post = (path, body = {}) => request("POST", path, body);
 const put = (path, body = {}) => request("PUT", path, body);
+const del = (path) => request("DELETE", path);
 
 /* ---------------- photos ---------------- */
 // The API stores photos as keys like "products/<id>/<file>.jpg"; pages need a full address to show them.
@@ -122,6 +123,9 @@ export const validateProduct = (p) => {
 /* ---------------- dashboard and reports ---------------- */
 export const getDashboard = () => get("/dashboard");
 
+// "Anything new?" for live updates: { stamp, latest: { key, kind, id, no, customerName, action, on } | null }
+export const getActivity = () => get("/activity");
+
 export const getReport = ({ from, to }) => get(`/reports${query({ from, to })}`);
 
 /* ---------------- catalogue ---------------- */
@@ -134,6 +138,10 @@ export const saveCategory = (data) => (data.CategoryId ? put(`/categories/${data
 
 export const moveCategory = (id, dir) => post(`/categories/${id}/move`, { dir });
 
+// Deletes a category for good. Its products: { deleteProducts: true } or { moveTo, hideProducts }.
+// The API refuses if it still has sub-categories or a home page shelf uses it.
+export const deleteCategory = (id, options) => del(`/categories/${id}${query(options)}`);
+
 export const listProducts = async (filters = {}) => (await get(`/products${query(filters)}`)).map(withImageUrls);
 
 export const getProduct = async (id) => withImageUrls(await get(`/products/${id}`));
@@ -143,6 +151,9 @@ export const saveProduct = async (form) => {
     const body = { ...form, Images: (form.Images || []).map(toKey) };
     return withImageUrls(form.ProductId ? await put(`/products/${form.ProductId}`, body) : await post("/products", body));
 };
+
+// Deletes a product. Past orders, invoices and reports that include it stay as they are.
+export const deleteProduct = (id) => del(`/products/${id}`);
 
 export const setProductActive = async (id, active) => withImageUrls(await put(`/products/${id}/active`, { active }));
 
@@ -224,6 +235,38 @@ export const getInvoice = (id) => get(`/invoices/${id}`);
 
 // Financial years that have invoices, newest first (e.g. ["26-27"]).
 export const financialYears = () => get("/invoice-years");
+
+/* ---------------- website home page (hero) ---------------- */
+// 3 slots: { SlotNumber, Product: { ProductId, Title, Author, Images[] } | null, ImageKey } — photos as full addresses.
+export const getHomeHero = async () =>
+    (await get("/home-hero")).map((s) => ({ ...s, ImageKey: s.ImageKey ? fileUrl(s.ImageKey) : null, Product: s.Product ? withImageUrls(s.Product) : null }));
+
+// slots: [{ SlotNumber, Product, ImageKey }]; an empty slot (no Product) is cleared.
+export const saveHomeHero = async (slots) => {
+    const body = { slots: slots.filter((s) => s.Product).map((s) => ({ SlotNumber: s.SlotNumber, ProductId: s.Product.ProductId, ImageKey: s.ImageKey ? toKey(s.ImageKey) : null })) };
+    return (await put("/home-hero", body)).map((s) => ({ ...s, ImageKey: s.ImageKey ? fileUrl(s.ImageKey) : null, Product: s.Product ? withImageUrls(s.Product) : null }));
+};
+
+/* ---------------- website home page (shelves) ---------------- */
+// { maxShelves, shelves: [{ ShelfId, Kicker, Title, Source, CategoryId, CategoryName, MaxPrice, SortBy, ItemCount,
+//   ShowOutOfStock, IsActive, MatchCount, Preview: [{ ProductId, Title, Images[] }] }] } — photos as full addresses.
+const shelfWithUrls = (s) => ({ ...s, Preview: (s.Preview || []).map(({ ImageKey, ...p }) => ({ ...p, Images: ImageKey ? [fileUrl(ImageKey)] : [] })) });
+const SHELF_FIELDS = ["ShelfId", "Kicker", "Title", "Source", "CategoryId", "MaxPrice", "SortBy", "ItemCount", "ShowOutOfStock", "IsActive"];
+const shelfBody = (s) => Object.fromEntries(SHELF_FIELDS.map((k) => [k, s[k] ?? null]));
+
+export const getHomeShelves = async () => {
+    const result = await get("/home-shelves");
+    return { ...result, shelves: result.shelves.map(shelfWithUrls) };
+};
+
+// What one shelf (saved or not) would show now: { MatchCount, Preview }.
+export const previewHomeShelf = async (shelf) => shelfWithUrls(await post("/home-shelves/preview", shelfBody(shelf)));
+
+// The whole list, in order; it replaces what was saved.
+export const saveHomeShelves = async (shelves) => {
+    const result = await put("/home-shelves", { shelves: shelves.map(shelfBody) });
+    return { ...result, shelves: result.shelves.map(shelfWithUrls) };
+};
 
 /* ---------------- settings ---------------- */
 export const getSettings = () => get("/settings");

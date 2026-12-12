@@ -8,8 +8,9 @@ import { formatDate } from "../../configurations/shopRules";
 import { rupees } from "../../configurations/format";
 
 /* Record a payment received (UPI / bank / cash). */
-export function PaymentDialog({ open, due, onClose, onSave }) {
-    const [form, setForm] = useState({ method: "UPI", amount: "", reference: "", receivedOn: new Date().toISOString().slice(0, 10), note: "" });
+// initial: { method, reference } to start from, e.g. what the customer said they paid with.
+export function PaymentDialog({ open, due, initial, onClose, onSave }) {
+    const [form, setForm] = useState({ method: initial?.method || "UPI", amount: "", reference: initial?.reference || "", receivedOn: new Date().toISOString().slice(0, 10), note: "" });
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
     const submit = async () => {

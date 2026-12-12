@@ -12,9 +12,9 @@ import PeopleOutlineRoundedIcon from "@mui/icons-material/PeopleOutlineRounded";
 import RequestQuoteOutlinedIcon from "@mui/icons-material/RequestQuoteOutlined";
 import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import WebOutlinedIcon from "@mui/icons-material/WebOutlined";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
-import OpenInNewRoundedIcon from "@mui/icons-material/OpenInNewRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import NotificationsNoneRoundedIcon from "@mui/icons-material/NotificationsNoneRounded";
@@ -26,6 +26,8 @@ import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-route
 import { getAdmin, getDashboard, listCustomers, listOrders, listProducts, logout } from "../../services/admin";
 import { rupees } from "../../configurations/format";
 import { formatDate } from "../../configurations/shopRules";
+import ScreenErrorBoundary from "./ScreenErrorBoundary";
+import { ActivityPopup, ActivityProvider, useActivityPoll } from "./Activity";
 
 const NAV = [
     { group: "Overview", items: [{ to: "/dashboard", label: "Dashboard", icon: SpaceDashboardOutlinedIcon }, { to: "/reports", label: "Reports", icon: InsightsOutlinedIcon }] },
@@ -46,7 +48,7 @@ const NAV = [
             { to: "/stock", label: "Stock", icon: Inventory2OutlinedIcon, badge: "lowStockCount", tone: "warn" },
         ],
     },
-    { group: "Store", items: [{ to: "/settings", label: "Settings", icon: SettingsOutlinedIcon }] },
+    { group: "Store", items: [{ to: "/home-page", label: "Home page", icon: WebOutlinedIcon }, { to: "/settings", label: "Settings", icon: SettingsOutlinedIcon }] },
 ];
 const ALL_ITEMS = NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.group })));
 const CANVAS = BRAND.color.canvas;
@@ -107,15 +109,6 @@ function Sidebar({ counts, onNavigate }) {
                         })}
                     </Box>
                 ))}
-            </Box>
-            <Box sx={{ p: 1.5, borderTop: `1px solid ${brand.color.line}` }}>
-                <Box component="a" href="http://localhost:5173" target="_blank" rel="noopener noreferrer" sx={{ display: "flex", alignItems: "center", gap: 1.25, p: 1.25, borderRadius: `${brand.radius.sm}px`, bgcolor: brand.color.surface, color: brand.color.ink, textDecoration: "none", "&:hover": { bgcolor: brand.color.surfaceDeep } }}>
-                    <Box sx={{ width: 32, height: 32, borderRadius: "8px", bgcolor: brand.color.white, display: "grid", placeItems: "center", color: brand.color.accent }}><OpenInNewRoundedIcon sx={{ fontSize: 17 }} /></Box>
-                    <Box sx={{ lineHeight: 1.2 }}>
-                        <Box sx={{ fontSize: 13, fontWeight: 700 }}>View your store</Box>
-                        <Box sx={{ fontSize: 11.5, color: brand.color.inkMuted }}>See what customers see</Box>
-                    </Box>
-                </Box>
             </Box>
         </Box>
     );
@@ -331,15 +324,20 @@ export default function AdminShell() {
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [summary, setSummary] = useState({ counts: null, attention: [] });
     const location = useLocation();
+    const { stamp, news, clearNews } = useActivityPoll();
 
     useEffect(() => {
         window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    }, [location.pathname]);
+
+    // Sidebar counts and the bell: on every page change, and whenever an order or request changes.
+    useEffect(() => {
         let live = true;
         getDashboard().then((d) => live && setSummary({ counts: { toConfirm: d.toConfirm, newRequests: d.newRequests, lowStockCount: d.lowStock.length }, attention: d.attention }));
         return () => {
             live = false;
         };
-    }, [location.pathname]);
+    }, [location.pathname, stamp]);
 
     // Ctrl/Cmd + K opens the command search from anywhere.
     const onKey = useCallback((e) => {
@@ -356,6 +354,7 @@ export default function AdminShell() {
     if (!getAdmin()) return <Navigate to={`/?next=${encodeURIComponent(location.pathname)}`} replace />;
 
     return (
+        <ActivityProvider stamp={stamp}>
         <Box sx={{ minHeight: "100vh", display: "flex", bgcolor: CANVAS }}>
             {isDesktop ? (
                 <Box component="aside" sx={{ position: "sticky", top: 0, height: "100vh", flexShrink: 0 }}>
@@ -369,10 +368,14 @@ export default function AdminShell() {
             <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                 <TopBar isDesktop={isDesktop} onMenu={() => setOpen(true)} onSearch={() => setPaletteOpen(true)} attention={summary.attention} />
                 <Box component="main" sx={{ flex: 1, px: { xs: 2, md: 3.5 }, py: { xs: 2.5, md: 3.5 }, maxWidth: 1440, width: "100%", mx: "auto" }}>
-                    <Outlet />
+                    <ScreenErrorBoundary resetKey={location.pathname}>
+                        <Outlet />
+                    </ScreenErrorBoundary>
                 </Box>
             </Box>
             <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+            <ActivityPopup news={news} onClose={clearNews} />
         </Box>
+        </ActivityProvider>
     );
 }

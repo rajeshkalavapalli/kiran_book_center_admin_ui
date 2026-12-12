@@ -211,7 +211,7 @@ export function SelectFilter({ label, value, onChange, options, width = 170 }) {
 }
 
 /* ---------------- dialogs ---------------- */
-export function FormDialog({ open, title, children, onClose, onSubmit, submitLabel = "Save", busy, error, danger, maxWidth = "xs" }) {
+export function FormDialog({ open, title, children, onClose, onSubmit, submitLabel = "Save", busy, disabled, error, danger, maxWidth = "xs" }) {
     const { brand } = useTheme();
     return (
         <Dialog open={open} onClose={() => !busy && onClose()} maxWidth={maxWidth} fullWidth>
@@ -223,7 +223,7 @@ export function FormDialog({ open, title, children, onClose, onSubmit, submitLab
                 </DialogContent>
                 <DialogActions sx={{ px: 3, pb: 2.5 }}>
                     <Button onClick={onClose} disabled={busy} sx={{ color: brand.color.inkSoft }}>Cancel</Button>
-                    <Button type="submit" variant="contained" color={danger ? "primary" : "secondary"} disabled={busy}>{busy ? "Saving…" : submitLabel}</Button>
+                    <Button type="submit" variant="contained" color={danger ? "primary" : "secondary"} disabled={busy || disabled}>{busy ? "Saving…" : submitLabel}</Button>
                 </DialogActions>
             </Box>
         </Dialog>

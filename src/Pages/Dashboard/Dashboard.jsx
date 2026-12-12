@@ -15,8 +15,9 @@ import BookCover from "../../components/BookCover/BookCover";
 import { DataTable, EmptyState, PageHeader, Panel, PayTag, StatTile, StatusStamp } from "../../components/Kit/Kit";
 import { SalesBars } from "../../components/Kit/Charts";
 import { getDashboard } from "../../services/admin";
+import { useActivityRefresh } from "../../components/Shell/Activity";
 import { rupees } from "../../configurations/format";
-import { ORDER_STATUS_LABEL, formatDate } from "../../configurations/shopRules";
+import { ORDER_STATUS_LABEL, REQUEST_STATUS_LABEL, formatDate } from "../../configurations/shopRules";
 
 const greeting = () => {
     const h = new Date().getHours();
@@ -36,6 +37,7 @@ export default function Dashboard() {
     const { brand } = useTheme();
     const navigate = useNavigate();
     const [d, setD] = useState(null);
+    useActivityRefresh(() => getDashboard().then(setD).catch(() => null)); // live: new orders, requests, payments
 
     useEffect(() => {
         let live = true;
@@ -77,13 +79,13 @@ export default function Dashboard() {
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr", lg: "repeat(4, minmax(0, 1fr))" }, gap: 2, mb: 2.5 }}>
                 <StatTile label="Sales this month" value={rupees(d.salesThisMonth)} icon={CurrencyRupeeRoundedIcon} tone="action" delta={pct(d.salesThisMonth, d.salesLastMonthToDate)} note="vs same days last month" spark={d.days.map((x) => x.total)} onClick={() => navigate("/reports")} />
                 <StatTile label="Orders this month" value={d.ordersThisMonth} icon={ShoppingBagOutlinedIcon} tone="ink" delta={pct(d.ordersThisMonth, d.ordersLastMonthToDate)} note={`${d.todayOrders} today`} spark={d.days.map((x) => x.orders)} onClick={() => navigate("/orders")} />
-                <StatTile label="Average order" value={rupees(d.avgOrderThisMonth)} icon={QueryStatsRoundedIcon} tone="ink" delta={pct(d.avgOrderThisMonth, d.avgOrderLastMonth)} note="per order" />
-                <StatTile label="Payments due" value={rupees(d.pendingAmount)} icon={AccountBalanceWalletOutlinedIcon} tone={d.pendingAmount ? "warn" : "good"} note={`${d.paymentsPending} UPI orders and quotes`} onClick={() => navigate("/orders?payment=PENDING")} />
+                <StatTile label="Average order" value={rupees(d.avgOrderThisMonth)} icon={QueryStatsRoundedIcon} tone="ink" delta={pct(d.avgOrderThisMonth, d.avgOrderLastMonth)} note="per order, quotes included" />
+                <StatTile label="Payments due" value={rupees(d.pendingAmount)} icon={AccountBalanceWalletOutlinedIcon} tone={d.pendingAmount ? "warn" : "good"} note={d.paymentClaims ? `${d.paymentClaims} ${d.paymentClaims === 1 ? "customer says" : "customers say"} paid: check and record` : `${d.paymentsPending} UPI orders and quotes`} onClick={() => navigate(d.paymentClaims ? "/requests?status=QUOTED" : "/orders?payment=PENDING")} />
             </Box>
 
             {/* chart + pipeline */}
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 2fr) minmax(0, 1fr)" }, gap: 2, mb: 2.5 }}>
-                <Panel title="Sales, last 14 days" subtitle={`${rupees(fortnight)} from ${d.days.reduce((n, x) => n + x.orders, 0)} orders`} action={<Button size="small" component={RouterLink} to="/reports" endIcon={<ChevronRightRoundedIcon />} sx={{ color: brand.color.inkSoft }}>Full report</Button>}>
+                <Panel title="Sales, last 14 days" subtitle={`${rupees(fortnight)} from ${d.days.reduce((n, x) => n + x.orders, 0)} orders and paid quotes`} action={<Button size="small" component={RouterLink} to="/reports" endIcon={<ChevronRightRoundedIcon />} sx={{ color: brand.color.inkSoft }}>Full report</Button>}>
                     <SalesBars data={d.days} />
                 </Panel>
                 <Panel title="Order pipeline" subtitle={`${pipelineTotal} open ${pipelineTotal === 1 ? "order" : "orders"}`} action={<Button size="small" component={RouterLink} to="/orders?status=OPEN" endIcon={<ChevronRightRoundedIcon />} sx={{ color: brand.color.inkSoft }}>Open orders</Button>}>
@@ -144,7 +146,7 @@ export default function Dashboard() {
                                     <Typography sx={{ fontSize: 12.5, fontWeight: 800, color: brand.color.inkFaint }}>{i + 1}</Typography>
                                     <BookCover product={p} mini />
                                     <Box sx={{ minWidth: 0 }}>
-                                        <Box component={RouterLink} to={`/products/${p.ProductId}`} sx={{ display: "block", fontSize: 13.5, fontWeight: 600, color: brand.color.ink, textDecoration: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", "&:hover": { color: brand.color.accent } }}>{p.Title}</Box>
+                                        <Box {...(p.IsDeleted ? {} : { component: RouterLink, to: `/products/${p.ProductId}` })} sx={{ display: "block", fontSize: 13.5, fontWeight: 600, color: brand.color.ink, textDecoration: "none", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", "&:hover": { color: brand.color.accent } }}>{p.Title}</Box>
                                         <Typography sx={{ fontSize: 12, color: brand.color.inkMuted }}>{p.qty} sold</Typography>
                                     </Box>
                                     <Typography sx={{ fontSize: 13.5, fontWeight: 700 }}>{rupees(p.total)}</Typography>
@@ -178,17 +180,18 @@ export default function Dashboard() {
                 </Panel>
             </Box>
 
-            <Panel title="Latest orders" subtitle="Most recent first" action={<Button size="small" component={RouterLink} to="/orders" endIcon={<ChevronRightRoundedIcon />} sx={{ color: brand.color.inkSoft }}>All orders</Button>} pad={false}>
+            <Panel title="Latest sales" subtitle="Shop orders and paid quotes, most recent first" action={<Button size="small" component={RouterLink} to="/orders" endIcon={<ChevronRightRoundedIcon />} sx={{ color: brand.color.inkSoft }}>All orders</Button>} pad={false}>
                 <DataTable
-                    rows={d.recentOrders}
-                    onRow={(o) => navigate(`/orders/${o.OrderId}`)}
+                    rows={d.recentSales}
+                    onRow={(o) => navigate(o.Kind === "request" ? `/requests/${o.Id}` : `/orders/${o.Id}`)}
                     columns={[
-                        { key: "no", label: "Order", render: (o) => <Box sx={{ fontFamily: brand.font.mono, fontSize: 13, fontWeight: 500 }}>{o.OrderNo}</Box> },
+                        { key: "no", label: "Order", render: (o) => <Box sx={{ fontFamily: brand.font.mono, fontSize: 13, fontWeight: 500 }}>{o.No}</Box> },
+                        { key: "k", label: "From", render: (o) => <Box component="span" sx={{ px: 1, py: 0.25, borderRadius: 999, fontSize: 11, fontWeight: 800, letterSpacing: "0.04em", bgcolor: o.Kind === "request" ? brand.color.amberMist : brand.color.surface, color: o.Kind === "request" ? brand.color.amberDark : brand.color.inkSoft }}>{o.Kind === "request" ? "QUOTE" : "SHOP"}</Box> },
                         { key: "c", label: "Customer", render: (o) => <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}><Box sx={{ width: 28, height: 28, borderRadius: "50%", bgcolor: brand.color.surface, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 800, color: brand.color.inkSoft }}>{o.CustomerName?.charAt(0)}</Box>{o.CustomerName}</Box> },
-                        { key: "d", label: "Placed", render: (o) => <Box sx={{ color: brand.color.inkMuted }}>{formatDate(o.PlacedOn, true)}</Box> },
-                        { key: "s", label: "Status", render: (o) => <StatusStamp status={o.Status} label={ORDER_STATUS_LABEL[o.Status]} /> },
+                        { key: "d", label: "Date", render: (o) => <Box sx={{ color: brand.color.inkMuted }}>{formatDate(o.OnDate, true)}</Box> },
+                        { key: "s", label: "Status", render: (o) => <StatusStamp status={o.Status} label={(o.Kind === "request" ? REQUEST_STATUS_LABEL : ORDER_STATUS_LABEL)[o.Status]} /> },
                         { key: "p", label: "Payment", render: (o) => <PayTag status={o.PaymentStatus} /> },
-                        { key: "t", label: "Total", align: "right", render: (o) => <strong>{rupees(o.GrandTotal)}</strong> },
+                        { key: "t", label: "Total", align: "right", render: (o) => <strong>{rupees(o.Total)}</strong> },
                     ]}
                 />
             </Panel>

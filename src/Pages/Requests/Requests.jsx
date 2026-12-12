@@ -11,7 +11,11 @@ import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "rea
 import { DataTable, FilterBar, PageHeader, Panel, PayTag, SelectFilter, StatusStamp, StatusTabs, moneyInput, useToast } from "../../components/Kit/Kit";
 import { ActivityLog, Field, PaymentDialog, ReasonDialog, ShipDialog, StepStrip } from "../../components/Kit/Flows";
 import { REQUEST_NEXT, advanceRequest, getRequest, listRequests, openRequestAttachment, recordRequestPayment, rejectRequest, sendQuote, startReview } from "../../services/admin";
+import { useActivityRefresh } from "../../components/Shell/Activity";
 import { rupees, whatsappLink } from "../../configurations/format";
+
+// How the customer chose to pay an accepted quote (set on the website).
+const PAY_CHOICE = { UPI: "UPI", BANK: "bank transfer", SHOP: "cash or UPI at the shop" };
 import { REQUEST_STATUS_LABEL, REQUEST_STEPS, formatDate } from "../../configurations/shopRules";
 
 export function RequestsList() {
@@ -34,6 +38,7 @@ export function RequestsList() {
             live = false;
         };
     }, [filters]);
+    useActivityRefresh(() => listRequests({ ...filters, status: "" }).then(setRows).catch(() => null)); // live: new requests and customer replies
 
     const closed = ["DELIVERED", "PICKED_UP", "REJECTED", "CANCELLED"];
     const count = (fn) => (rows ? rows.filter(fn).length : null);
@@ -69,9 +74,9 @@ export function RequestsList() {
                     columns={[
                         { key: "no", label: "Request", render: (r) => <Box sx={{ fontFamily: brand.font.mono, fontSize: 13 }}>{r.RequestNo}</Box> },
                         { key: "w", label: "From", render: (r) => <Box>{r.RequestType === "BULK" ? r.InstitutionName : r.ContactName}<Box sx={{ fontSize: 12, color: brand.color.inkMuted }}>{r.RequestType === "BULK" ? `Bulk · ${r.ContactName}` : "Book request"}</Box></Box> },
-                        { key: "i", label: "Asked for", render: (r) => <Box sx={{ fontSize: 13, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.Items.length ? `${r.Items[0].Title}${r.Items.length > 1 ? ` + ${r.Items.length - 1} more` : ""}` : "List attached"}</Box> },
+                        { key: "i", label: "Asked for", render: (r) => <Box sx={{ fontSize: 13, maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.ItemCount ? `${r.FirstTitle}${r.ItemCount > 1 ? ` + ${r.ItemCount - 1} more` : ""}` : "List attached"}</Box> },
                         { key: "d", label: "Received", render: (r) => <Box sx={{ whiteSpace: "nowrap" }}>{formatDate(r.CreatedOn, true)}</Box> },
-                        { key: "s", label: "Status", render: (r) => <Box sx={{ display: "flex", flexDirection: "column", gap: 0.4, alignItems: "flex-start" }}><StatusStamp status={r.Status} label={REQUEST_STATUS_LABEL[r.Status]} />{r.Status === "QUOTED" && r.AcceptedOn && <Box sx={{ fontSize: 11, fontWeight: 700, color: brand.color.success }}>Accepted by customer</Box>}</Box> },
+                        { key: "s", label: "Status", render: (r) => <Box sx={{ display: "flex", flexDirection: "column", gap: 0.4, alignItems: "flex-start" }}><StatusStamp status={r.Status} label={REQUEST_STATUS_LABEL[r.Status]} />{r.Status === "QUOTED" && r.AcceptedOn && <Box sx={{ fontSize: 11, fontWeight: 700, color: r.PayClaimedOn ? brand.color.amberDark : brand.color.success }}>{r.PayClaimedOn ? "Customer says paid" : "Accepted by customer"}</Box>}</Box> },
                         { key: "t", label: "Quote", align: "right", render: (r) => (r.QuoteTotal != null ? <strong>{rupees(r.QuoteTotal)}</strong> : "–") },
                     ]}
                 />
@@ -82,10 +87,21 @@ export function RequestsList() {
 
 const plusDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+
 function QuoteBuilder({ req, onSent }) {
     const { brand } = useTheme();
     const navigate = useNavigate();
-    const [lines, setLines] = useState(() => req.Items.map((i) => ({ LineNumber: i.LineNumber, QuotedUnitPrice: i.QuotedUnitPrice ?? "", GstPercent: i.GstPercent ?? 0, HsnCode: i.HsnCode || "4901", IsAvailable: i.IsAvailable !== false })));
+    // Prices are typed before GST. An older quote stored prices with GST included, so those are shown without it when revising.
+    const [lines, setLines] = useState(() =>
+        req.Items.map((i) => ({
+            LineNumber: i.LineNumber,
+            QuotedUnitPrice: i.QuotedUnitPrice == null ? "" : req.QuotePricesExclGst ? i.QuotedUnitPrice : round2(i.QuotedUnitPrice / (1 + (Number(i.GstPercent) || 0) / 100)),
+            GstPercent: i.GstPercent ?? 0,
+            HsnCode: i.HsnCode || "4901",
+            IsAvailable: i.IsAvailable !== false,
+        }))
+    );
     const [shipping, setShipping] = useState(req.QuoteShipping ?? (req.FulfilmentType === "PICKUP" ? 0 : ""));
     const [validUntil, setValidUntil] = useState(req.QuoteValidUntil || plusDays(7));
     const [note, setNote] = useState(req.QuoteNote || "");
@@ -93,11 +109,11 @@ function QuoteBuilder({ req, onSent }) {
     const [busy, setBusy] = useState(false);
 
     const setLine = (n, k, v) => setLines((ls) => ls.map((l) => (l.LineNumber === n ? { ...l, [k]: v } : l)));
-    const itemsTotal = lines.reduce((sum, l) => {
-        const it = req.Items.find((i) => i.LineNumber === l.LineNumber);
-        return sum + (l.IsAvailable ? (Number(l.QuotedUnitPrice) || 0) * it.Qty : 0);
-    }, 0);
-    const total = itemsTotal + (Number(shipping) || 0);
+    // Same sums as the API: line value = price × qty (before GST); GST per line, rounded to paise.
+    const lineValue = (l) => (l.IsAvailable ? round2((Number(l.QuotedUnitPrice) || 0) * req.Items.find((i) => i.LineNumber === l.LineNumber).Qty) : 0);
+    const itemsTotal = round2(lines.reduce((sum, l) => sum + lineValue(l), 0));
+    const gstTotal = round2(lines.reduce((sum, l) => sum + round2((lineValue(l) * (Number(l.GstPercent) || 0)) / 100), 0));
+    const total = round2(itemsTotal + gstTotal + (Number(shipping) || 0));
 
     const send = async () => {
         setBusy(true);
@@ -118,7 +134,7 @@ function QuoteBuilder({ req, onSent }) {
                 <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 720, fontSize: 13.5 }}>
                     <thead>
                         <tr>
-                            {["Have it?", "Title", "Qty", "Price each (incl. GST)", "GST", "HSN", "Amount", ""].map((h, i) => (
+                            {["Have it?", "Title", "Qty", "Price each (before GST)", "GST", "HSN", "Amount (before GST)", ""].map((h, i) => (
                                 <Box component="th" key={i} sx={{ textAlign: i >= 2 && i !== 5 ? "right" : "left", p: "8px 10px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: brand.color.inkMuted, borderBottom: `1px solid ${brand.color.lineStrong}`, bgcolor: brand.color.bg, whiteSpace: "nowrap" }}>{h}</Box>
                             ))}
                         </tr>
@@ -170,7 +186,8 @@ function QuoteBuilder({ req, onSent }) {
                     <TextField size="small" label="Message to the customer (optional)" multiline minRows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="E.g. delivery date, edition details, substitutions" />
                 </Box>
                 <Box sx={{ p: 2, bgcolor: brand.color.bg, border: `1px dashed ${brand.color.lineStrong}`, borderRadius: `${brand.radius.sm}px`, display: "grid", gap: 0.6, fontSize: 14, alignContent: "start" }}>
-                    <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>Items</span><span>{rupees(itemsTotal)}</span></Box>
+                    <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>Items (before GST)</span><span>{rupees(itemsTotal)}</span></Box>
+                    <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>GST</span><span>{rupees(gstTotal)}</span></Box>
                     <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>Delivery</span><span>{Number(shipping) ? rupees(shipping) : "Free"}</span></Box>
                     <Box sx={{ display: "flex", justifyContent: "space-between", pt: 1, mt: 0.5, borderTop: `2px solid ${brand.color.ink}`, fontWeight: 700, fontSize: 17 }}><span>Quote total</span><span>{rupees(total)}</span></Box>
                     {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
@@ -181,7 +198,7 @@ function QuoteBuilder({ req, onSent }) {
     );
 }
 
-const NEXT_LABEL = { DISPATCHED: "Mark dispatched…", DELIVERED: "Mark delivered", READY_FOR_PICKUP: "Ready for pickup", PICKED_UP: "Handed over" };
+const NEXT_LABEL = { DISPATCHED: "Mark dispatched…", DELIVERED: "Mark delivered", READY_FOR_PICKUP: "Ready for pickup", PICKED_UP: "Mark as collected" };
 
 export function RequestDetail() {
     const { brand } = useTheme();
@@ -195,6 +212,9 @@ export function RequestDetail() {
     useEffect(() => {
         getRequest(requestId).then(setR).catch((e) => setError(e.message));
     }, [requestId]);
+    // Live: the customer accepting, choosing how to pay or saying they've paid shows up here. What the owner is typing
+    // in the quote form or a dialog stays as it is (those keep their own values).
+    useActivityRefresh(() => getRequest(requestId).then(setR).catch(() => null));
 
     if (error && !r) return <Alert severity="error">{error}</Alert>;
     if (!r) return <Skeleton variant="rounded" height={400} />;
@@ -238,8 +258,12 @@ export function RequestDetail() {
             />
             {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
             {r.Status === "QUOTED" && (
-                <Alert severity={r.AcceptedOn ? "success" : "info"} sx={{ mb: 2 }}>
-                    {r.AcceptedOn ? `The customer accepted the quote on ${formatDate(r.AcceptedOn, true)}. Record the payment when it arrives.` : `Quote of ${rupees(r.QuoteTotal)} sent on ${formatDate(r.QuotedOn, true)}, valid until ${formatDate(r.QuoteValidUntil)}. Waiting for the customer.`}
+                <Alert severity={r.PayClaimedOn ? "warning" : r.AcceptedOn ? "success" : "info"} sx={{ mb: 2 }}>
+                    {r.PayClaimedOn
+                        ? `The customer says they paid ${rupees(r.QuoteTotal)} by ${PAY_CHOICE[r.PayMethod]} on ${formatDate(r.PayClaimedOn, true)}${r.PayClaimRef ? ` (reference ${r.PayClaimRef})` : ""}. Check your ${r.PayMethod === "UPI" ? "UPI" : "bank"} app, then record the payment.`
+                        : r.AcceptedOn
+                          ? `The customer accepted the quote on ${formatDate(r.AcceptedOn, true)}${r.PayMethod ? ` and will pay by ${PAY_CHOICE[r.PayMethod]}` : ", and hasn't chosen how to pay yet"}. Record the payment when it arrives.`
+                          : `Quote of ${rupees(r.QuoteTotal)} sent on ${formatDate(r.QuotedOn, true)}, valid until ${formatDate(r.QuoteValidUntil)}. Waiting for the customer.`}
                 </Alert>
             )}
 
@@ -260,12 +284,19 @@ export function RequestDetail() {
                                 columns={[
                                     { key: "t", label: "Title", render: (i) => <Box><Box sx={{ fontWeight: 600 }}>{i.Title}</Box><Box sx={{ fontSize: 12, color: brand.color.inkMuted }}>{[i.Publisher, i.ClassLevel].filter(Boolean).join(" · ")}{i.IsAvailable === false ? " · not available" : ""}</Box></Box> },
                                     { key: "q", label: "Qty", align: "right", render: (i) => i.Qty },
-                                    { key: "p", label: "Price", align: "right", render: (i) => (i.QuotedUnitPrice != null ? rupees(i.QuotedUnitPrice) : "–") },
+                                    { key: "p", label: r.QuotePricesExclGst ? "Price (before GST)" : "Price", align: "right", render: (i) => (i.QuotedUnitPrice != null ? rupees(i.QuotedUnitPrice) : "–") },
                                     { key: "g", label: "GST", align: "right", render: (i) => `${i.GstPercent || 0}%` },
                                     { key: "a", label: "Amount", align: "right", render: (i) => (i.QuotedUnitPrice != null && i.IsAvailable !== false ? <strong>{rupees(i.QuotedUnitPrice * i.Qty)}</strong> : "–") },
                                 ]}
                             />
-                            {r.QuoteTotal != null && <Box sx={{ p: 2, textAlign: "right", fontWeight: 700 }}>Total {rupees(r.QuoteTotal)} {r.QuoteShipping ? `(incl. delivery ${rupees(r.QuoteShipping)})` : "(free delivery)"}</Box>}
+                            {r.QuoteTotal != null && (
+                                <Box sx={{ p: 2, ml: "auto", maxWidth: 300, display: "grid", gap: 0.5, fontSize: 14 }}>
+                                    <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>{r.QuotePricesExclGst ? "Items (before GST)" : "Items (incl. GST)"}</span><span>{rupees(r.QuoteItemsTotal)}</span></Box>
+                                    {r.QuotePricesExclGst && <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>GST</span><span>{rupees(r.QuoteGstTotal || 0)}</span></Box>}
+                                    <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>Delivery</span><span>{r.QuoteShipping ? rupees(r.QuoteShipping) : "Free"}</span></Box>
+                                    <Box sx={{ display: "flex", justifyContent: "space-between", pt: 0.75, borderTop: `1px solid ${brand.color.lineStrong}`, fontWeight: 700 }}><span>Total</span><span>{rupees(r.QuoteTotal)}</span></Box>
+                                </Box>
+                            )}
                         </Panel>
                     )}
                     <Panel title="Activity"><ActivityLog history={r.History} labels={REQUEST_STATUS_LABEL} /></Panel>
@@ -325,7 +356,7 @@ export function RequestDetail() {
                 </Box>
             </Box>
 
-            {dialog === "pay" && <PaymentDialog open due={(r.QuoteTotal || 0) - paid} onClose={() => setDialog("")} onSave={async (f) => { setR(await recordRequestPayment(r.RequestId, f)); toast("Payment recorded"); }} />}
+            {dialog === "pay" && <PaymentDialog open due={(r.QuoteTotal || 0) - paid} initial={{ method: r.PayMethod === "SHOP" ? "CASH" : r.PayMethod, reference: r.PayClaimRef }} onClose={() => setDialog("")} onSave={async (f) => { setR(await recordRequestPayment(r.RequestId, f)); toast("Payment recorded"); }} />}
             {dialog === "ship" && <ShipDialog open title="Mark as dispatched" onClose={() => setDialog("")} onSave={async (f) => { setR(await advanceRequest(r.RequestId, f)); toast("Marked dispatched"); }} />}
             {dialog === "reject" && <ReasonDialog open title={`Can't supply ${r.RequestNo}?`} label="Tell the customer why (e.g. out of print)" submitLabel="Send to customer" onClose={() => setDialog("")} onSave={async (reason) => { setR(await rejectRequest(r.RequestId, reason)); toast("Customer informed"); }} />}
         </>

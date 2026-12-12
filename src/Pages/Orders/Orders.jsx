@@ -11,6 +11,7 @@ import { NetBadge } from "../../components/PriceTag/PriceTag";
 import { DataTable, FilterBar, PageHeader, Panel, PayTag, SelectFilter, StatusStamp, StatusTabs, useToast } from "../../components/Kit/Kit";
 import { ActivityLog, Field, PaymentDialog, ReasonDialog, ShipDialog, StepStrip } from "../../components/Kit/Flows";
 import { ADMIN_CAN_CANCEL, ORDER_NEXT, advanceOrder, cancelOrder, generateOrderInvoice, getOrder, listOrders, recordOrderPayment } from "../../services/admin";
+import { useActivityRefresh } from "../../components/Shell/Activity";
 import { rupees, whatsappLink } from "../../configurations/format";
 import { ORDER_STATUS_LABEL, ORDER_STEPS, PAYMENT_LABEL, formatDate } from "../../configurations/shopRules";
 
@@ -40,6 +41,7 @@ export function OrdersList() {
             live = false;
         };
     }, [filters]);
+    useActivityRefresh(() => listOrders({ ...filters, status: "" }).then(setRows).catch(() => null)); // live: new orders and changes
 
     const done = ["DELIVERED", "PICKED_UP", "CANCELLED"];
     const count = (fn) => (rows ? rows.filter(fn).length : null);
@@ -90,7 +92,7 @@ export function OrdersList() {
     );
 }
 
-const NEXT_LABEL = { CONFIRMED: "Confirm order", PACKED: "Mark packed", SHIPPED: "Mark shipped…", DELIVERED: "Mark delivered", READY_FOR_PICKUP: "Ready for pickup", PICKED_UP: "Handed over" };
+const NEXT_LABEL = { CONFIRMED: "Confirm order", PACKED: "Mark packed", SHIPPED: "Mark shipped…", DELIVERED: "Mark delivered", READY_FOR_PICKUP: "Ready for pickup", PICKED_UP: "Mark as collected" };
 
 export function OrderDetail() {
     const { brand } = useTheme();
@@ -104,6 +106,7 @@ export function OrderDetail() {
     useEffect(() => {
         getOrder(orderId).then(setO).catch((e) => setError(e.message));
     }, [orderId]);
+    useActivityRefresh(() => getOrder(orderId).then(setO).catch(() => null)); // live: e.g. the customer cancelling
 
     if (error && !o) return <Alert severity="error">{error}</Alert>;
     if (!o) return <Skeleton variant="rounded" height={400} />;

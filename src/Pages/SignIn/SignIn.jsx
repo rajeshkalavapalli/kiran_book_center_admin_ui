@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, CircularProgress, Collapse, FormControlLabel, IconButton, InputBase, Link, Typography } from "@mui/material";
+import { Box, Button, Checkbox, CircularProgress, Collapse, FormControlLabel, IconButton, InputBase, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { keyframes } from "@mui/system";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
@@ -483,10 +483,6 @@ export default function SignIn() {
                 <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, pb: { xs: 3, md: 4 }, fontSize: 12.5, color: c.inkMuted, ...enter(300), [SHORT]: { pb: 2.5 } }}>
                     <LockRoundedIcon sx={{ fontSize: 14 }} />
                     Owner access only
-                    <Box component="span" sx={{ mx: 0.5 }}>·</Box>
-                    <Link href="http://localhost:5173" target="_blank" rel="noopener" underline="hover" sx={{ fontSize: 12.5, color: c.inkSoft }}>
-                        View store ↗
-                    </Link>
                 </Box>
             </Box>
         </Box>

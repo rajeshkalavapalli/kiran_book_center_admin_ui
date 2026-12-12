@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Button, InputAdornment, Switch, TextField, Typography } from "@mui/material";
+import { Box, Button, IconButton, InputAdornment, Switch, TextField, Tooltip, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import AddRoundedIcon from "@mui/icons-material/AddRounded";
+import DeleteOutlineRoundedIcon from "@mui/icons-material/DeleteOutlineRounded";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
 import BookCover from "../../components/BookCover/BookCover";
 import { NetBadge } from "../../components/PriceTag/PriceTag";
-import { DataTable, FilterBar, PageHeader, Panel, SelectFilter, StatusTabs, useToast } from "../../components/Kit/Kit";
-import { listCategories, listProducts, setProductActive } from "../../services/admin";
+import { DataTable, FilterBar, FormDialog, PageHeader, Panel, SelectFilter, StatusTabs, useToast } from "../../components/Kit/Kit";
+import { deleteProduct, listCategories, listProducts, setProductActive } from "../../services/admin";
 import { PRODUCT_TYPE_LABEL, rupees } from "../../configurations/format";
 
 export default function Products() {
@@ -18,6 +19,9 @@ export default function Products() {
     const [params, setParams] = useSearchParams();
     const [rows, setRows] = useState(null);
     const [cats, setCats] = useState([]);
+    const [deleting, setDeleting] = useState(null); // the product waiting for "Delete?" confirmation
+    const [deleteError, setDeleteError] = useState("");
+    const [busy, setBusy] = useState(false);
     const filters = useMemo(() => ({ q: params.get("q") || "", categoryId: params.get("cat") || "", type: params.get("type") || "", stock: params.get("stock") || "", status: params.get("status") || "" }), [params]);
     const [q, setQ] = useState(filters.q);
 
@@ -77,7 +81,24 @@ export default function Products() {
         toast(updated.IsActive ? "Shown on the website" : "Hidden from the website");
     };
 
+    const remove = async () => {
+        setBusy(true);
+        setDeleteError("");
+        try {
+            await deleteProduct(deleting.ProductId);
+            setRows((rs) => rs.filter((r) => r.ProductId !== deleting.ProductId));
+            toast(`"${deleting.Title}" deleted`);
+            setDeleting(null);
+        } catch (e) {
+            setDeleteError(e.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     const top = cats.filter((c) => !c.ParentCategoryId);
+    // Each top category followed by its sub-categories (a top category also lists the products of its sub-categories).
+    const categoryOptions = top.flatMap((t) => [[t.CategoryId, t.Name], ...cats.filter((c) => c.ParentCategoryId === t.CategoryId).map((c) => [c.CategoryId, `${t.Name} → ${c.Name}`])]);
 
     return (
         <>
@@ -90,7 +111,7 @@ export default function Products() {
                 <StatusTabs tabs={tabs} value={view} onChange={setView} />
                 <FilterBar inCard>
                     <TextField size="small" placeholder="Search title, author, ISBN or SKU" value={q} onChange={(e) => setQ(e.target.value)} sx={{ width: { xs: "100%", sm: 300 } }} slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> } }} />
-                    <SelectFilter label="Category" value={filters.categoryId} onChange={(v) => set("cat", v)} options={[["", "All categories"], ...top.map((c) => [c.CategoryId, c.Name])]} width={190} />
+                    <SelectFilter label="Category" value={filters.categoryId} onChange={(v) => set("cat", v)} options={[["", "All categories"], ...categoryOptions]} width={190} />
                     <SelectFilter label="Type" value={filters.type} onChange={(v) => set("type", v)} options={[["", "All types"], ...Object.entries(PRODUCT_TYPE_LABEL)]} width={150} />
                 </FilterBar>
                 <DataTable
@@ -134,9 +155,29 @@ export default function Products() {
                             render: (p) => <Box sx={{ fontWeight: 700, color: p.StockQty === 0 ? brand.color.danger : p.StockQty <= p.LowStockAt ? brand.color.warn : brand.color.ink }}>{p.StockQty}</Box>,
                         },
                         { key: "a", label: "On site", align: "center", render: (p) => <Switch size="small" checked={p.IsActive} onClick={(e) => toggle(p, e)} slotProps={{ input: { "aria-label": `Show ${p.Title} on the website` } }} /> },
+                        {
+                            key: "d",
+                            label: "",
+                            align: "center",
+                            render: (p) => (
+                                <Tooltip title="Delete">
+                                    <IconButton size="small" onClick={(e) => { e.stopPropagation(); setDeleteError(""); setDeleting(p); }} aria-label={`Delete ${p.Title}`} sx={{ color: brand.color.danger }}>
+                                        <DeleteOutlineRoundedIcon fontSize="small" />
+                                    </IconButton>
+                                </Tooltip>
+                            ),
+                        },
                     ]}
                 />
             </Panel>
+            <FormDialog open={Boolean(deleting)} title={`Delete "${deleting?.Title || ""}"?`} onClose={() => setDeleting(null)} onSubmit={remove} submitLabel="Delete" busy={busy} error={deleteError} danger>
+                <Typography sx={{ fontSize: 14, color: brand.color.inkSoft }}>
+                    It will be removed from the website and from your products. This can&rsquo;t be undone.
+                </Typography>
+                <Typography sx={{ fontSize: 13, color: brand.color.inkMuted }}>
+                    If customers already ordered it, their orders, invoices and your reports stay as they are.
+                </Typography>
+            </FormDialog>
         </>
     );
 }
