@@ -11,13 +11,13 @@ import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "rea
 import BookCover from "../../components/BookCover/BookCover";
 import PriceTag from "../../components/PriceTag/PriceTag";
 import { PageHeader, Panel, moneyInput, useToast } from "../../components/Kit/Kit";
-import { getProduct, getRequest, listCategories, saveProduct, slugify, validateProduct } from "../../services/admin";
+import { getProduct, getRequest, listCategories, saveProduct, validateProduct } from "../../services/admin";
 import { PRODUCT_TYPE_LABEL, rupees } from "../../configurations/format";
 
 const BLANK = {
-    ProductType: "BOOK", CategoryId: "", Title: "", Slug: "", Sku: "", Author: "", Publisher: "", Isbn: "", Edition: "", PublishYear: "", Language: "English",
+    ProductType: "BOOK", CategoryId: "", Title: "", Sku: "", Author: "", Publisher: "", Isbn: "", Edition: "", PublishYear: "", Language: "English",
     ClassLevel: "", Board: "", Subject: "", Description: "", Mrp: "", PricingMode: "DISCOUNT", DiscountPercent: "", NetPrice: "", GstPercent: 0, HsnCode: "4901",
-    StockQty: 0, LowStockAt: 5, WeightGrams: "", IsFeatured: false, IsActive: true, Images: [],
+    StockQty: 0, LowStockAt: 5, WeightGrams: "", FreeShipping: false, IsFeatured: false, IsActive: true, Images: [],
 };
 // Usual HSN / GST per type. [Confirm rates with the shop's accountant.]
 const TYPE_DEFAULTS = { BOOK: { HsnCode: "4901", GstPercent: 0 }, KIT: { HsnCode: "4901", GstPercent: 0 }, NOTEBOOK: { HsnCode: "4820", GstPercent: 12 }, STATIONERY: { HsnCode: "9608", GstPercent: 18 } };
@@ -49,7 +49,6 @@ export default function ProductEditor() {
     const [errors, setErrors] = useState({});
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
-    const [slugTouched, setSlugTouched] = useState(!isNew);
     const [fromRequest, setFromRequest] = useState(null);
 
     useEffect(() => {
@@ -66,7 +65,7 @@ export default function ProductEditor() {
             const it = r.Items.find((i) => i.LineNumber === line);
             if (!it) return;
             setFromRequest({ requestId: rid, line, requestNo: r.RequestNo });
-            setForm((f) => ({ ...f, Title: it.Title, Slug: slugify(it.Title), Author: it.Author || "", Publisher: it.Publisher || "", ClassLevel: it.ClassLevel || "", Mrp: it.QuotedUnitPrice || "", GstPercent: it.GstPercent ?? 0, HsnCode: it.HsnCode || "4901" }));
+            setForm((f) => ({ ...f, Title: it.Title, Author: it.Author || "", Publisher: it.Publisher || "", ClassLevel: it.ClassLevel || "", Mrp: it.QuotedUnitPrice || "", GstPercent: it.GstPercent ?? 0, HsnCode: it.HsnCode || "4901" }));
         });
     }, [isNew, params]);
 
@@ -83,7 +82,6 @@ export default function ProductEditor() {
         const value = e?.target ? (e.target.type === "checkbox" ? e.target.checked : e.target.value) : e;
         setForm((f) => {
             const next = { ...f, [key]: value };
-            if (key === "Title" && !slugTouched) next.Slug = slugify(value);
             return next;
         });
         if (errors[key]) setErrors((x) => ({ ...x, [key]: undefined }));
@@ -167,26 +165,17 @@ export default function ProductEditor() {
                         </ToggleButtonGroup>
                         <Box sx={{ display: "grid", gap: 2 }}>
                             {tf("Title", "Title *", { autoFocus: isNew })}
-                            <Box sx={grid("1fr 1fr")}>
                                 <TextField select size="small" label="Category *" value={form.CategoryId} onChange={set("CategoryId")} error={Boolean(errors.CategoryId)} helperText={errors.CategoryId}>
                                     {top.flatMap((c) => [
                                         <MenuItem key={c.CategoryId} value={c.CategoryId} sx={{ fontWeight: 700 }}>{c.Name}</MenuItem>,
                                         ...cats.filter((s) => s.ParentCategoryId === c.CategoryId).map((s) => <MenuItem key={s.CategoryId} value={s.CategoryId} sx={{ pl: 4 }}>{s.Name}</MenuItem>),
                                     ])}
                                 </TextField>
-                                {tf("Slug", "Web link", {
-                                    onChange: (e) => {
-                                        setSlugTouched(true);
-                                        setForm((f) => ({ ...f, Slug: slugify(e.target.value) }));
-                                    },
-                                    helperText: `/book/${form.Slug || "…"}`,
-                                })}
-                            </Box>
                             {(form.ProductType === "BOOK" || form.ProductType === "KIT") && (
                                 <Box sx={grid("1fr 1fr")}>
                                     {tf("Author", "Author")}
                                     {tf("Publisher", "Publisher")}
-                                    {tf("Isbn", "ISBN", { onChange: (e) => set("Isbn")(e.target.value.replace(/[^0-9Xx]/g, "").toUpperCase().slice(0, 13)), slotProps: { htmlInput: { style: { fontFamily: brand.font.mono } } } })}
+                                    {tf("Isbn", "ISBN (optional)", { onChange: (e) => set("Isbn")(e.target.value.replace(/[^0-9Xx]/g, "").toUpperCase().slice(0, 13)), helperText: errors.Isbn || "Leave it empty if the book has none", slotProps: { htmlInput: { style: { fontFamily: brand.font.mono } } } })}
                                     {tf("Edition", "Edition")}
                                     {tf("PublishYear", "Year", { type: "number" })}
                                     {tf("Language", "Language")}
@@ -224,6 +213,18 @@ export default function ProductEditor() {
                             </Box>
                             {saving > 0 && <Typography variant="body2" sx={{ color: brand.color.success, fontWeight: 600 }}>Customer saves {rupees(saving)}</Typography>}
                         </Box>
+                    </Section>
+
+                    <Section title="Delivery" hint="Who pays the delivery for this product? Pickup from the shop is always free.">
+                        <ToggleButtonGroup exclusive value={form.FreeShipping ? "FREE" : "CHARGED"} onChange={(_, v) => v && set("FreeShipping")(v === "FREE")}>
+                            <ToggleButton value="CHARGED" sx={{ px: 2.5, textTransform: "none", fontWeight: 700, "&.Mui-selected": { bgcolor: brand.color.amberMist, color: brand.color.amberDark } }}>Delivery charged</ToggleButton>
+                            <ToggleButton value="FREE" sx={{ px: 2.5, textTransform: "none", fontWeight: 700, "&.Mui-selected": { bgcolor: brand.color.accentMist, color: brand.color.accentDark } }}>Free shipping</ToggleButton>
+                        </ToggleButtonGroup>
+                        <Typography variant="body2" sx={{ color: brand.color.inkMuted, mt: 1.5 }}>
+                            {form.FreeShipping
+                                ? "The shop pays. If the same order also has a delivery-charged product, the customer pays the delivery charge once."
+                                : "The customer pays the charge for their area (Settings → Delivery), once per order, even on big orders. Good for low-margin books."}
+                        </Typography>
                     </Section>
 
                     <Section title="GST" hint="Prices include GST. The invoice works out the tax from these values.">

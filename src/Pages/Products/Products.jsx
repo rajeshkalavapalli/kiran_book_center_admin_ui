@@ -130,7 +130,7 @@ export default function Products() {
                                     </Box>
                                     <Box sx={{ minWidth: 0 }}>
                                         <Typography sx={{ fontWeight: 600, fontSize: 13.5, lineHeight: 1.3, color: p.IsActive ? brand.color.ink : brand.color.inkMuted }}>{p.Title}</Typography>
-                                        <Typography sx={{ fontSize: 12, color: brand.color.inkMuted }}>{[p.Author || p.Publisher, p.Isbn].filter(Boolean).join(" · ")}</Typography>
+                                        <Typography sx={{ fontSize: 12, color: brand.color.inkMuted }}>{[p.Author, p.Publisher, p.Isbn].filter(Boolean).join(" · ")}</Typography>
                                     </Box>
                                 </Box>
                             ),

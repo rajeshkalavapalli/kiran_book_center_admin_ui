@@ -123,10 +123,10 @@ export default function Settings() {
                 <Box sx={{ display: "grid", gap: 2.5, maxWidth: 820 }}>
                     <Panel title="Payment options at checkout">
                         <Box sx={{ display: "grid", gap: 2 }}>
+                            {sw("payment.razorpayEnabled", "Online payment (Razorpay: UPI, cards, net banking)", "Confirmed by itself, nothing to check. Customers see it only once the Razorpay keys are in the customer API's .env file.")}
                             {sw("payment.codEnabled", "Cash on delivery / pay at shop")}
                             {sw("payment.upiLaterEnabled", "Pay later via UPI", "Customer pays to your UPI ID after ordering; you record the UTR.")}
                             {sw("order.pickupEnabled", "Pickup from shop")}
-                            <FormControlLabel disabled control={<Switch checked={false} />} label={<Typography variant="body2"><strong>Online payment (Razorpay: UPI & cards)</strong><br /><Box component="span" sx={{ color: brand.color.inkMuted }}>On hold. Switched on once the Razorpay account is ready.</Box></Typography>} sx={{ alignItems: "flex-start", m: 0 }} />
                         </Box>
                     </Panel>
                     <Panel title="UPI & bank details shown to customers">
@@ -134,7 +134,7 @@ export default function Settings() {
                             <Box sx={grid2}>{tf("payment.upiId", "UPI ID", { placeholder: "kiranbooks@okbank" })}{tf("payment.upiName", "Name on UPI")}</Box>
                             <Box sx={grid2}>{tf("payment.bankName", "Bank name")}{tf("payment.bankHolder", "Account holder")}</Box>
                             <Box sx={grid2}>{tf("payment.bankAccount", "Account number")}{tf("payment.bankIfsc", "IFSC", { slotProps: { htmlInput: { style: { textTransform: "uppercase" }, maxLength: 11 } } })}</Box>
-                            <Typography variant="body2" sx={{ color: brand.color.inkMuted }}>UPI QR image upload arrives with the admin API.</Typography>
+                            <Typography variant="body2" sx={{ color: brand.color.inkMuted }}>Customers see a QR code made from this UPI ID, with the amount and order number filled in. No picture to upload. Check the ID carefully: payments go straight to it.</Typography>
                         </Box>
                     </Panel>
                 </Box>
@@ -144,14 +144,14 @@ export default function Settings() {
                 <Box sx={{ display: "grid", gap: 2.5, maxWidth: 900 }}>
                     <Panel title="Delivery charges" pad={false}>
                         <Box sx={{ p: 2.25, display: "grid", gap: 2 }}>
+                            <Typography variant="body2" sx={{ color: brand.color.inkMuted }}>Added once to an order that has at least one delivery-charged product. You choose that on each product.</Typography>
                             {zones.map((z, i) => (
-                                <Box key={z.Code} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "1.4fr 1fr 1fr 0.8fr auto" }, gap: 1.5, alignItems: "center", pb: 2, borderBottom: i < zones.length - 1 ? `1px dashed ${brand.color.line}` : 0 }}>
+                                <Box key={z.Code} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "1.4fr 1fr 0.8fr auto" }, gap: 1.5, alignItems: "center", pb: 2, borderBottom: i < zones.length - 1 ? `1px dashed ${brand.color.line}` : 0 }}>
                                     <Box sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}>
                                         <Typography sx={{ fontWeight: 700 }}>{z.Name}</Typography>
                                         <Typography variant="caption" sx={{ color: brand.color.inkMuted }}>{z.Code === "LOCAL" ? "Pincodes in the list below" : z.Code === "STATE" ? `Anywhere in ${s["shop.state"]}` : "Rest of India"}</Typography>
                                     </Box>
                                     <TextField size="small" label="Charge" value={z.Charge} onChange={(e) => setZones(zones.map((x) => (x.Code === z.Code ? { ...x, Charge: e.target.value.replace(/[^\d.]/g, "") } : x)))} {...moneyInput} />
-                                    <TextField size="small" label="Free above" value={z.FreeAbove ?? ""} onChange={(e) => setZones(zones.map((x) => (x.Code === z.Code ? { ...x, FreeAbove: e.target.value.replace(/[^\d.]/g, "") } : x)))} helperText="Empty = never free" {...moneyInput} />
                                     <TextField size="small" label="Days" value={z.EtaDays || ""} onChange={(e) => setZones(zones.map((x) => (x.Code === z.Code ? { ...x, EtaDays: e.target.value } : x)))} placeholder="2-4" />
                                     <FormControlLabel control={<Switch checked={z.IsActive !== false} onChange={(e) => setZones(zones.map((x) => (x.Code === z.Code ? { ...x, IsActive: e.target.checked } : x)))} />} label="On" sx={{ m: 0 }} />
                                 </Box>

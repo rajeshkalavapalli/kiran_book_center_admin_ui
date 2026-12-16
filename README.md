@@ -1,5 +1,25 @@
 # kiran book center admin ui
 
+# V0.1.20
+- Product form: the web link box is removed, ISBN is marked optional, and Delivery has a choice: Delivery charged or Free shipping
+- Quotes: enter the MRP and a discount for each title, or one discount for all; the price, amount and customer saving are worked out
+- Settings: "Free above" is removed from the delivery charges
+- Product list and orders show the author and publisher
+- Needs admin API V0.1.19
+
+# V0.1.19
+- Settings: switch for online payment (Razorpay)
+- Order page: a message while the online payment is not completed, and Record refund on orders cancelled after payment
+- Needs admin API V0.1.18
+
+# V0.1.18
+- Orders: "Customer says paid" in the list, and a message with the UPI reference on the order page
+- Record payment on an order opens with the customer's UPI reference filled in
+- Needs admin API V0.1.17
+
+# V0.1.17
+- Settings: the UPI section explains that customers get a QR code made from the UPI ID
+
 # V0.1.16
 - Categories: any category can be deleted in one step; the delete box names the sub-categories that go with it and the home page shelf that will stop showing
 
