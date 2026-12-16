@@ -15,7 +15,7 @@ export const isGstin = (v) => !v || /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 export const PAYMENT_LABEL = {
     COD: "Cash on delivery",
     UPI_LATER: "Pay later via UPI",
-    RAZORPAY: "Paid online",
+    RAZORPAY: "Online payment",
     // paid quotes (book requests and bulk enquiries), by how the money came in
     QUOTE_UPI: "Quotes · UPI",
     QUOTE_BANK: "Quotes · bank transfer",

@@ -10,7 +10,7 @@ import BookCover from "../../components/BookCover/BookCover";
 import { NetBadge } from "../../components/PriceTag/PriceTag";
 import { DataTable, FilterBar, PageHeader, Panel, PayTag, SelectFilter, StatusStamp, StatusTabs, useToast } from "../../components/Kit/Kit";
 import { ActivityLog, Field, PaymentDialog, ReasonDialog, ShipDialog, StepStrip } from "../../components/Kit/Flows";
-import { ADMIN_CAN_CANCEL, ORDER_NEXT, advanceOrder, cancelOrder, generateOrderInvoice, getOrder, listOrders, recordOrderPayment } from "../../services/admin";
+import { ADMIN_CAN_CANCEL, ORDER_NEXT, advanceOrder, cancelOrder, generateOrderInvoice, getOrder, listOrders, recordOrderPayment, recordOrderRefund } from "../../services/admin";
 import { useActivityRefresh } from "../../components/Shell/Activity";
 import { rupees, whatsappLink } from "../../configurations/format";
 import { ORDER_STATUS_LABEL, ORDER_STEPS, PAYMENT_LABEL, formatDate } from "../../configurations/shopRules";
@@ -83,7 +83,7 @@ export function OrdersList() {
                         { key: "c", label: "Customer", render: (o) => <Box>{o.CustomerName}<Box sx={{ fontSize: 12, color: brand.color.inkMuted }}>+91 {o.CustomerMobile}</Box></Box> },
                         { key: "f", label: "How", render: (o) => <Box sx={{ fontSize: 13 }}>{o.FulfilmentType === "PICKUP" ? "Pickup" : o.ZoneName}<Box sx={{ fontSize: 12, color: brand.color.inkMuted }}>{PAYMENT_LABEL[o.PaymentMethod]}</Box></Box> },
                         { key: "s", label: "Status", render: (o) => <StatusStamp status={o.Status} label={ORDER_STATUS_LABEL[o.Status]} /> },
-                        { key: "p", label: "Payment", render: (o) => <PayTag status={o.PaymentStatus} /> },
+                        { key: "p", label: "Payment", render: (o) => <Box><PayTag status={o.PaymentStatus} />{o.PaymentStatus === "PENDING" && o.PaymentSentOn && o.Status !== "CANCELLED" && <Box sx={{ fontSize: 12, color: brand.color.inkMuted, whiteSpace: "nowrap" }}>Customer says paid</Box>}</Box> },
                         { key: "t", label: "Total", align: "right", render: (o) => <strong style={{ textDecoration: o.Status === "CANCELLED" ? "line-through" : "none" }}>{rupees(o.GrandTotal)}</strong> },
                     ]}
                 />
@@ -126,6 +126,9 @@ export function OrderDetail() {
     };
     const advance = () => (next === "SHIPPED" ? setDialog("ship") : run(() => advanceOrder(o.OrderId), `Marked: ${ORDER_STATUS_LABEL[next]}`));
     const paid = o.Payments.filter((p) => p.Direction === "IN").reduce((n, p) => n + p.Amount, 0);
+    const refunded = o.Payments.filter((p) => p.Direction !== "IN").reduce((n, p) => n + p.Amount, 0);
+    const refundDue = o.Status === "CANCELLED" ? paid - refunded : 0;
+    const waitingOnline = o.PaymentMethod === "RAZORPAY" && o.PaymentStatus === "PENDING" && o.Status !== "CANCELLED"; // marked paid by Razorpay, or cancelled by itself
     const c = o.Customer;
     const waMsg = `Hello ${c?.Name?.split(" ")[0] || ""}, your Kiran Book Center order ${o.OrderNo} is ${ORDER_STATUS_LABEL[o.Status].toLowerCase()}.${o.TrackingNo ? ` Courier: ${o.CourierName}, tracking no. ${o.TrackingNo}.` : ""}`;
 
@@ -143,13 +146,25 @@ export function OrderDetail() {
                 actions={
                     <>
                         {ADMIN_CAN_CANCEL.includes(o.Status) && <Button variant="outlined" disabled={busy} onClick={() => setDialog("cancel")} sx={{ bgcolor: brand.color.card, color: brand.color.danger, borderColor: brand.color.dangerMist }}>Cancel order</Button>}
-                        {o.PaymentStatus === "PENDING" && o.Status !== "CANCELLED" && <Button variant="outlined" disabled={busy} onClick={() => setDialog("pay")} sx={{ bgcolor: brand.color.card }}>Record payment</Button>}
-                        {next && <Button variant="contained" disabled={busy} onClick={advance}>{NEXT_LABEL[next]}</Button>}
+                        {o.PaymentStatus === "PENDING" && o.Status !== "CANCELLED" && !waitingOnline && <Button variant="outlined" disabled={busy} onClick={() => setDialog("pay")} sx={{ bgcolor: brand.color.card }}>Record payment</Button>}
+                        {refundDue > 0 && <Button variant="contained" disabled={busy} onClick={() => setDialog("refund")}>Record refund</Button>}
+                        {next && !waitingOnline && <Button variant="contained" disabled={busy} onClick={advance}>{NEXT_LABEL[next]}</Button>}
                     </>
                 }
             />
             {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-            {o.Status === "PLACED" && o.PaymentMethod === "UPI_LATER" && o.PaymentStatus === "PENDING" && (
+            {waitingOnline && <Alert severity="info" sx={{ mb: 2 }}>The customer hasn't completed the online payment yet, so don't pack this. It is marked paid by itself when they pay, and cancelled by itself if they don't.</Alert>}
+            {refundDue > 0 && (
+                <Alert severity="warning" sx={{ mb: 2 }}>
+                    This order was cancelled after the customer paid. Refund {rupees(refundDue)} {o.PaymentMethod === "RAZORPAY" ? "in the Razorpay dashboard (Transactions → the payment → Refund)" : "from your UPI or bank app"}, then record it here.
+                </Alert>
+            )}
+            {o.PaymentSentOn && o.PaymentStatus === "PENDING" && o.Status !== "CANCELLED" && (
+                <Alert severity="info" sx={{ mb: 2 }} action={<Button color="inherit" size="small" disabled={busy} onClick={() => setDialog("pay")}>Record payment</Button>}>
+                    The customer said on {formatDate(o.PaymentSentOn, true)} that they paid by UPI{o.PaymentSentRef ? ` (ref ${o.PaymentSentRef})` : ""}. Check your UPI or bank app, then record it here.
+                </Alert>
+            )}
+            {o.Status === "PLACED" && !o.PaymentSentOn && o.PaymentMethod === "UPI_LATER" && o.PaymentStatus === "PENDING" && (
                 <Alert severity="warning" sx={{ mb: 2 }}>Pay-later UPI order: confirm and pack once the payment reaches you, then record it here with the UTR.</Alert>
             )}
 
@@ -165,7 +180,7 @@ export function OrderDetail() {
                             dense
                             rows={o.Items}
                             columns={[
-                                { key: "t", label: "Item", render: (l) => <Box sx={{ display: "flex", gap: 1.25, alignItems: "center" }}><Box sx={{ width: 28, flexShrink: 0 }}><BookCover product={l} mini /></Box><Box><Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{l.Title}</Typography><Typography sx={{ fontSize: 11.5, color: brand.color.inkMuted }}>GST {l.GstPercent}% · HSN {l.HsnCode || "–"}</Typography></Box></Box> },
+                                { key: "t", label: "Item", render: (l) => <Box sx={{ display: "flex", gap: 1.25, alignItems: "center" }}><Box sx={{ width: 28, flexShrink: 0 }}><BookCover product={l} mini /></Box><Box><Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{l.Title}</Typography>{(l.Author || l.Publisher) && <Typography sx={{ fontSize: 12, color: brand.color.inkSoft }}>{[l.Author, l.Publisher].filter(Boolean).join(" · ")}</Typography>}<Typography sx={{ fontSize: 11.5, color: brand.color.inkMuted }}>GST {l.GstPercent}% · HSN {l.HsnCode || "–"}</Typography></Box></Box> },
                                 { key: "u", label: "Price", align: "right", render: (l) => <Box sx={{ whiteSpace: "nowrap" }}>{rupees(l.UnitPrice)} {l.PricingMode === "NET" ? <NetBadge /> : l.Mrp > l.UnitPrice && <Box component="span" sx={{ fontSize: 11.5, color: brand.color.inkFaint, textDecoration: "line-through" }}>{rupees(l.Mrp)}</Box>}</Box> },
                                 { key: "q", label: "Qty", align: "right", render: (l) => l.Qty },
                                 { key: "a", label: "Amount", align: "right", render: (l) => <strong>{rupees(l.UnitPrice * l.Qty)}</strong> },
@@ -215,8 +230,8 @@ export function OrderDetail() {
                         </Box>
                         {o.Payments.map((p) => (
                             <Box key={p.PaymentId} sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.9, borderTop: `1px dashed ${brand.color.line}`, fontSize: 13 }}>
-                                <span>{p.Method}{p.Reference ? ` · ${p.Reference}` : ""}<Box component="span" sx={{ color: brand.color.inkMuted }}> · {formatDate(p.ReceivedOn)}</Box></span>
-                                <strong>{rupees(p.Amount)}</strong>
+                                <span>{p.Direction === "IN" ? "" : "Refund · "}{p.Method === "RAZORPAY" ? "Online" : p.Method}{p.Reference ? ` · ${p.Reference}` : ""}<Box component="span" sx={{ color: brand.color.inkMuted }}> · {formatDate(p.ReceivedOn)}</Box></span>
+                                <strong>{p.Direction === "IN" ? "" : "−"}{rupees(p.Amount)}</strong>
                             </Box>
                         ))}
                     </Panel>
@@ -240,7 +255,8 @@ export function OrderDetail() {
             </Box>
 
             {dialog === "ship" && <ShipDialog open onClose={() => setDialog("")} onSave={async (f) => { setO(await advanceOrder(o.OrderId, f)); toast("Marked shipped, invoice issued"); }} />}
-            {dialog === "pay" && <PaymentDialog open due={o.GrandTotal - paid} onClose={() => setDialog("")} onSave={async (f) => { setO(await recordOrderPayment(o.OrderId, f)); toast("Payment recorded"); }} />}
+            {dialog === "pay" && <PaymentDialog open due={o.GrandTotal - paid} initial={{ method: o.PaymentMethod === "COD" ? "CASH" : "UPI", reference: o.PaymentSentRef }} onClose={() => setDialog("")} onSave={async (f) => { setO(await recordOrderPayment(o.OrderId, f)); toast("Payment recorded"); }} />}
+            {dialog === "refund" && <ReasonDialog open title={`Record refund of ${rupees(refundDue)}`} label="Refund reference number (from Razorpay, UPI or bank)" submitLabel="Record refund" onClose={() => setDialog("")} onSave={async (ref) => { setO(await recordOrderRefund(o.OrderId, ref)); toast("Refund recorded"); }} />}
             {dialog === "cancel" && <ReasonDialog open title={`Cancel ${o.OrderNo}?`} submitLabel="Cancel order" onClose={() => setDialog("")} onSave={async (r) => { setO(await cancelOrder(o.OrderId, r)); toast("Order cancelled, stock returned"); }} />}
         </>
     );

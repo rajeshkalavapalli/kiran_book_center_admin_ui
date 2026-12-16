@@ -126,9 +126,9 @@ export function ActivityLog({ history, labels }) {
                 <Box component="li" key={i} sx={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: 1.5, py: 1, borderBottom: `1px dashed ${brand.color.line}`, fontSize: 13 }}>
                     <Box sx={{ fontFamily: brand.font.mono, fontSize: 11.5, color: brand.color.inkMuted, pt: 0.2, whiteSpace: "nowrap" }}>{formatDate(h.ChangedOn, true)}</Box>
                     <Box>
-                        <strong>{h.Status === "PAYMENT" ? "Payment" : labels[h.Status] || h.Status}</strong>
+                        <strong>{h.Status === "PAYMENT" ? "Payment" : h.Status === "PAYMENT_SENT" ? "Customer says they've paid" : labels[h.Status] || h.Status}</strong>
                         <Box component="span" sx={{ color: brand.color.inkMuted }}> · {h.ChangedByType === "CUSTOMER" ? "customer" : h.ChangedByType === "ADMIN" ? "you" : "system"}</Box>
-                        {h.Note && <Box sx={{ color: brand.color.inkSoft }}>{h.Note}</Box>}
+                        {h.Note && <Box sx={{ color: brand.color.inkSoft }}>{h.Status === "PAYMENT_SENT" ? `Reference: ${h.Note}` : h.Note}</Box>}
                     </Box>
                 </Box>
             ))}

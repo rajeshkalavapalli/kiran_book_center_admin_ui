@@ -86,16 +86,6 @@ export const login = async ({ userName, password }) => {
 export const logout = () => saveSession(null);
 
 /* ---------------- helpers kept on the screen (same rules as the API) ---------------- */
-export const slugify = (s) =>
-    String(s || "")
-        .toLowerCase()
-        .normalize("NFKD")
-        .replace(/[^\w\s-]/g, "")
-        .trim()
-        .replace(/[\s_]+/g, "-")
-        .replace(/-+/g, "-")
-        .slice(0, 120);
-
 // Field checks before saving, so mistakes show at once. The API checks the same rules again.
 export const validateProduct = (p) => {
     const e = {};
@@ -176,6 +166,8 @@ export const advanceOrder = async (id, step = {}) => orderWithImageUrls(await po
 
 export const cancelOrder = async (id, reason) => orderWithImageUrls(await post(`/orders/${id}/cancel`, { reason }));
 
+export const recordOrderRefund = async (id, reference) => orderWithImageUrls(await post(`/orders/${id}/refund`, { reference }));
+
 export const recordOrderPayment = async (id, form) => orderWithImageUrls(await post(`/orders/${id}/payments`, form));
 
 export const generateOrderInvoice = async (id) => orderWithImageUrls(await post(`/orders/${id}/invoice`));
@@ -192,7 +184,7 @@ export const getRequest = (id) => get(`/requests/${id}`);
 
 export const startReview = (id) => post(`/requests/${id}/review`);
 
-// quote: { lines: [{ LineNumber, QuotedUnitPrice, GstPercent, HsnCode, IsAvailable }], shipping, validUntil, note }
+// quote: { lines: [{ LineNumber, Mrp, DiscountPercent, GstPercent, HsnCode, IsAvailable }], shipping, validUntil, note }
 export const sendQuote = (id, quote) => put(`/requests/${id}/quote`, quote);
 
 export const rejectRequest = (id, reason) => post(`/requests/${id}/reject`, { reason });

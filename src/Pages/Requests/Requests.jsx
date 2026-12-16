@@ -92,11 +92,13 @@ const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 function QuoteBuilder({ req, onSent }) {
     const { brand } = useTheme();
     const navigate = useNavigate();
-    // Prices are typed before GST. An older quote stored prices with GST included, so those are shown without it when revising.
+    // The owner types the MRP and a discount; the price comes from them, and GST is added on top.
+    // An older quote has only a price (some with GST included): it is shown without GST, as an MRP with no discount, when revising.
     const [lines, setLines] = useState(() =>
         req.Items.map((i) => ({
             LineNumber: i.LineNumber,
-            QuotedUnitPrice: i.QuotedUnitPrice == null ? "" : req.QuotePricesExclGst ? i.QuotedUnitPrice : round2(i.QuotedUnitPrice / (1 + (Number(i.GstPercent) || 0) / 100)),
+            Mrp: i.Mrp ?? (i.QuotedUnitPrice == null ? "" : req.QuotePricesExclGst ? i.QuotedUnitPrice : round2(i.QuotedUnitPrice / (1 + (Number(i.GstPercent) || 0) / 100))),
+            DiscountPercent: i.DiscountPercent || "",
             GstPercent: i.GstPercent ?? 0,
             HsnCode: i.HsnCode || "4901",
             IsAvailable: i.IsAvailable !== false,
@@ -105,12 +107,20 @@ function QuoteBuilder({ req, onSent }) {
     const [shipping, setShipping] = useState(req.QuoteShipping ?? (req.FulfilmentType === "PICKUP" ? 0 : ""));
     const [validUntil, setValidUntil] = useState(req.QuoteValidUntil || plusDays(7));
     const [note, setNote] = useState(req.QuoteNote || "");
+    const [sameDiscount, setSameDiscount] = useState("");
     const [error, setError] = useState("");
     const [busy, setBusy] = useState(false);
 
     const setLine = (n, k, v) => setLines((ls) => ls.map((l) => (l.LineNumber === n ? { ...l, [k]: v } : l)));
-    // Same sums as the API: line value = price × qty (before GST); GST per line, rounded to paise.
-    const lineValue = (l) => (l.IsAvailable ? round2((Number(l.QuotedUnitPrice) || 0) * req.Items.find((i) => i.LineNumber === l.LineNumber).Qty) : 0);
+    // Same sums as the API: price = MRP less the discount; line value = price × qty (before GST); GST per line. All rounded to paise.
+    const priceOf = (l) => round2(((Number(l.Mrp) || 0) * (100 - (Number(l.DiscountPercent) || 0))) / 100);
+    const qtyOf = (l) => req.Items.find((i) => i.LineNumber === l.LineNumber).Qty;
+    const lineValue = (l) => (l.IsAvailable ? round2(priceOf(l) * qtyOf(l)) : 0);
+    const saved = round2(lines.reduce((sum, l) => sum + (l.IsAvailable ? round2((Number(l.Mrp) || 0) * qtyOf(l)) - lineValue(l) : 0), 0));
+    const cleanPercent = (v) => {
+        const t = v.replace(/[^\d.]/g, "");
+        return Number(t) >= 100 ? "99" : t;
+    };
     const itemsTotal = round2(lines.reduce((sum, l) => sum + lineValue(l), 0));
     const gstTotal = round2(lines.reduce((sum, l) => sum + round2((lineValue(l) * (Number(l.GstPercent) || 0)) / 100), 0));
     const total = round2(itemsTotal + gstTotal + (Number(shipping) || 0));
@@ -131,11 +141,11 @@ function QuoteBuilder({ req, onSent }) {
     return (
         <Panel title={req.Status === "QUOTED" ? "Revise the quote" : "Build the quote"} pad={false}>
             <Box sx={{ overflowX: "auto" }}>
-                <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 720, fontSize: 13.5 }}>
+                <Box component="table" sx={{ width: "100%", borderCollapse: "collapse", minWidth: 860, fontSize: 13.5 }}>
                     <thead>
                         <tr>
-                            {["Have it?", "Title", "Qty", "Price each (before GST)", "GST", "HSN", "Amount (before GST)", ""].map((h, i) => (
-                                <Box component="th" key={i} sx={{ textAlign: i >= 2 && i !== 5 ? "right" : "left", p: "8px 10px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: brand.color.inkMuted, borderBottom: `1px solid ${brand.color.lineStrong}`, bgcolor: brand.color.bg, whiteSpace: "nowrap" }}>{h}</Box>
+                            {["Have it?", "Title", "Qty", "MRP", "Discount", "Price each", "GST", "HSN", "Amount", ""].map((h, i) => (
+                                <Box component="th" key={i} sx={{ textAlign: i >= 2 && i !== 7 ? "right" : "left", p: "8px 10px", fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: brand.color.inkMuted, borderBottom: `1px solid ${brand.color.lineStrong}`, bgcolor: brand.color.bg, whiteSpace: "nowrap" }}>{h}</Box>
                             ))}
                         </tr>
                     </thead>
@@ -151,8 +161,12 @@ function QuoteBuilder({ req, onSent }) {
                                     </Box>
                                     <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right", fontWeight: 700 }}>{it.Qty}</Box>
                                     <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right" }}>
-                                        <TextField size="small" disabled={!l.IsAvailable} value={l.QuotedUnitPrice} onChange={(e) => setLine(it.LineNumber, "QuotedUnitPrice", e.target.value.replace(/[^\d.]/g, ""))} sx={{ width: 120, ...cell }} {...moneyInput} slotProps={{ ...moneyInput.slotProps, htmlInput: { ...moneyInput.slotProps.htmlInput, "aria-label": `Price for ${it.Title}` } }} />
+                                        <TextField size="small" disabled={!l.IsAvailable} value={l.Mrp} onChange={(e) => setLine(it.LineNumber, "Mrp", e.target.value.replace(/[^\d.]/g, ""))} sx={{ width: 100, ...cell }} {...moneyInput} slotProps={{ ...moneyInput.slotProps, htmlInput: { ...moneyInput.slotProps.htmlInput, "aria-label": `MRP of ${it.Title}` } }} />
                                     </Box>
+                                    <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right" }}>
+                                        <TextField size="small" disabled={!l.IsAvailable} value={l.DiscountPercent} placeholder="0" onChange={(e) => setLine(it.LineNumber, "DiscountPercent", cleanPercent(e.target.value))} sx={{ width: 78, ...cell }} slotProps={{ input: { endAdornment: <Box component="span" sx={{ color: "text.secondary" }}>%</Box> }, htmlInput: { inputMode: "decimal", "aria-label": `Discount on ${it.Title}` } }} />
+                                    </Box>
+                                    <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right", whiteSpace: "nowrap" }}>{l.IsAvailable && Number(l.Mrp) ? rupees(priceOf(l)) : "–"}</Box>
                                     <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right" }}>
                                         <TextField select size="small" disabled={!l.IsAvailable} value={l.GstPercent} onChange={(e) => setLine(it.LineNumber, "GstPercent", Number(e.target.value))} sx={{ width: 80, ...cell }} slotProps={{ htmlInput: { "aria-label": `GST for ${it.Title}` } }}>
                                             {[0, 5, 12, 18, 28].map((r) => <MenuItem key={r} value={r}>{r}%</MenuItem>)}
@@ -161,7 +175,7 @@ function QuoteBuilder({ req, onSent }) {
                                     <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}` }}>
                                         <TextField size="small" disabled={!l.IsAvailable} value={l.HsnCode} onChange={(e) => setLine(it.LineNumber, "HsnCode", e.target.value.replace(/\D/g, "").slice(0, 8))} sx={{ width: 86, ...cell }} slotProps={{ htmlInput: { "aria-label": `HSN for ${it.Title}`, style: { fontFamily: brand.font.mono } } }} />
                                     </Box>
-                                    <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{l.IsAvailable && l.QuotedUnitPrice ? rupees(Number(l.QuotedUnitPrice) * it.Qty) : "–"}</Box>
+                                    <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}`, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{l.IsAvailable && Number(l.Mrp) ? rupees(lineValue(l)) : "–"}</Box>
                                     <Box component="td" sx={{ p: "6px 10px", borderBottom: `1px solid ${brand.color.line}` }}>
                                         {it.LinkedProductId ? (
                                             <Tooltip title={`In catalogue: ${it.LinkedProductTitle}`}><Link component={RouterLink} to={`/products/${it.LinkedProductId}`} sx={{ fontSize: 12 }}>In catalogue</Link></Tooltip>
@@ -177,6 +191,13 @@ function QuoteBuilder({ req, onSent }) {
                     </tbody>
                 </Box>
             </Box>
+            {req.Items.length > 1 && (
+                <Box sx={{ px: 2.25, pt: 2, display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap", fontSize: 13.5, color: brand.color.inkMuted }}>
+                    Same discount on every title
+                    <TextField size="small" value={sameDiscount} placeholder="0" onChange={(e) => setSameDiscount(cleanPercent(e.target.value))} sx={{ width: 84 }} slotProps={{ input: { endAdornment: <Box component="span" sx={{ color: "text.secondary" }}>%</Box> }, htmlInput: { inputMode: "decimal", "aria-label": "Same discount on every title" } }} />
+                    <Button size="small" variant="outlined" disabled={sameDiscount === ""} onClick={() => setLines((ls) => ls.map((l) => ({ ...l, DiscountPercent: sameDiscount })))}>Apply to all</Button>
+                </Box>
+            )}
             <Box sx={{ p: 2.25, display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 300px" }, gap: 2.5 }}>
                 <Box sx={{ display: "grid", gap: 2 }}>
                     <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
@@ -190,6 +211,7 @@ function QuoteBuilder({ req, onSent }) {
                     <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>GST</span><span>{rupees(gstTotal)}</span></Box>
                     <Box sx={{ display: "flex", justifyContent: "space-between" }}><span>Delivery</span><span>{Number(shipping) ? rupees(shipping) : "Free"}</span></Box>
                     <Box sx={{ display: "flex", justifyContent: "space-between", pt: 1, mt: 0.5, borderTop: `2px solid ${brand.color.ink}`, fontWeight: 700, fontSize: 17 }}><span>Quote total</span><span>{rupees(total)}</span></Box>
+                    {saved > 0 && <Box sx={{ color: brand.color.success, fontWeight: 700, fontSize: 13.5 }}>Customer saves {rupees(saved)} on the MRP</Box>}
                     {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
                     <Button variant="contained" disabled={busy} onClick={send} sx={{ mt: 1.25 }}>{busy ? "Sending…" : req.Status === "QUOTED" ? "Send revised quote" : "Send quote to customer"}</Button>
                 </Box>
@@ -272,7 +294,7 @@ export function RequestDetail() {
                 {r.Status === "REJECTED" && <Typography variant="body2" sx={{ mt: 1.5, color: brand.color.danger, fontWeight: 600 }}>Not supplied: {r.RejectReason}</Typography>}
             </Panel>
 
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "1.5fr 1fr" }, gap: 2.5, alignItems: "start" }}>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: canQuote ? "minmax(0, 1fr)" : "1.5fr 1fr" }, gap: 2.5, alignItems: "start" }}>
                 <Box sx={{ display: "grid", gap: 2.5, minWidth: 0 }}>
                     {canQuote ? (
                         <QuoteBuilder req={r} onSent={(updated) => { setR(updated); toast("Quote sent to the customer"); }} />
@@ -284,6 +306,12 @@ export function RequestDetail() {
                                 columns={[
                                     { key: "t", label: "Title", render: (i) => <Box><Box sx={{ fontWeight: 600 }}>{i.Title}</Box><Box sx={{ fontSize: 12, color: brand.color.inkMuted }}>{[i.Publisher, i.ClassLevel].filter(Boolean).join(" · ")}{i.IsAvailable === false ? " · not available" : ""}</Box></Box> },
                                     { key: "q", label: "Qty", align: "right", render: (i) => i.Qty },
+                                    ...(r.Items.some((i) => i.DiscountPercent > 0)
+                                        ? [
+                                              { key: "m", label: "MRP", align: "right", render: (i) => (i.Mrp != null ? rupees(i.Mrp) : "–") },
+                                              { key: "d", label: "Discount", align: "right", render: (i) => (i.DiscountPercent > 0 ? `${Number(i.DiscountPercent)}%` : "–") },
+                                          ]
+                                        : []),
                                     { key: "p", label: r.QuotePricesExclGst ? "Price (before GST)" : "Price", align: "right", render: (i) => (i.QuotedUnitPrice != null ? rupees(i.QuotedUnitPrice) : "–") },
                                     { key: "g", label: "GST", align: "right", render: (i) => `${i.GstPercent || 0}%` },
                                     { key: "a", label: "Amount", align: "right", render: (i) => (i.QuotedUnitPrice != null && i.IsAvailable !== false ? <strong>{rupees(i.QuotedUnitPrice * i.Qty)}</strong> : "–") },
@@ -302,7 +330,7 @@ export function RequestDetail() {
                     <Panel title="Activity"><ActivityLog history={r.History} labels={REQUEST_STATUS_LABEL} /></Panel>
                 </Box>
 
-                <Box sx={{ display: "grid", gap: 2.5 }}>
+                <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: canQuote ? { xs: "minmax(0, 1fr)", md: "repeat(auto-fit, minmax(300px, 1fr))" } : "minmax(0, 1fr)", alignItems: "start" }}>
                     <Panel title="From" action={r.Customer && <Button size="small" component={RouterLink} to={`/customers/${r.CustomerId}`} sx={{ color: brand.color.steel }}>Profile</Button>}>
                         <Box sx={{ display: "grid", gap: 1.75 }}>
                             {r.InstitutionName && <Field label="Institution">{r.InstitutionName}{r.InstitutionGstin && <Box sx={{ fontFamily: brand.font.mono, fontSize: 12.5, color: brand.color.inkMuted }}>GSTIN {r.InstitutionGstin}</Box>}</Field>}
