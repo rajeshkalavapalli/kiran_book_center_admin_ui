@@ -125,11 +125,13 @@ export default function ProductEditor() {
         setBusy(true);
         try {
             const saved = await saveProduct({ ...form, fromRequest });
-            toast(isNew ? "Product added" : "Changes saved");
-            navigate(fromRequest ? `/requests/${fromRequest.requestId}` : `/products/${saved.ProductId}`, { replace: true });
+            toast(`${isNew ? "Product added" : "Product updated"}: ${saved.Title || form.Title}`);
+            // back to the list, which loads afresh; a product made from a request goes back to that request
+            navigate(fromRequest ? `/requests/${fromRequest.requestId}` : "/products", { replace: true });
         } catch (err) {
             setErrors(err.errors || {});
             setError(err.message);
+            toast(`${isNew ? "Product not added" : "Changes not saved"}: ${err.message}`, "error");
         } finally {
             setBusy(false);
         }

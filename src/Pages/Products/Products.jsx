@@ -76,9 +76,13 @@ export default function Products() {
 
     const toggle = async (p, e) => {
         e.stopPropagation();
-        const updated = await setProductActive(p.ProductId, !p.IsActive);
-        setRows((rs) => rs.map((r) => (r.ProductId === p.ProductId ? { ...r, IsActive: updated.IsActive } : r)));
-        toast(updated.IsActive ? "Shown on the website" : "Hidden from the website");
+        try {
+            const updated = await setProductActive(p.ProductId, !p.IsActive);
+            setRows((rs) => rs.map((r) => (r.ProductId === p.ProductId ? { ...r, IsActive: updated.IsActive } : r)));
+            toast(updated.IsActive ? "Shown on the website" : "Hidden from the website");
+        } catch (err) {
+            toast(`Not changed: ${err.message}`, "error");
+        }
     };
 
     const remove = async () => {

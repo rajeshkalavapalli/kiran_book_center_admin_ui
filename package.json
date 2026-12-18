@@ -1,7 +1,7 @@
 {
   "name": "kiran-book-center-admin-ui",
   "private": true,
-  "version": "0.1.20",
+  "version": "0.1.21",
   "description": "Kiran Book Center admin panel: dashboard, products, stock, orders, requests, customers, GST invoices, reports and settings.",
   "type": "module",
   "scripts": {

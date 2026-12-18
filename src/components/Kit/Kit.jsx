@@ -239,8 +239,8 @@ export function ToastProvider({ children }) {
     return (
         <ToastContext.Provider value={show}>
             {children}
-            <Snackbar key={toast?.id} open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>
-                <Alert severity={toast?.severity || "success"} variant="filled" onClose={() => setToast(null)} sx={{ bgcolor: toast?.severity === "error" ? brand.color.danger : brand.color.ink, color: brand.color.bg }}>
+            <Snackbar key={toast?.id} open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast(null)} anchorOrigin={{ vertical: "bottom", horizontal: "right" }}>
+                <Alert severity={toast?.severity || "success"} variant="filled" onClose={() => setToast(null)} sx={{ bgcolor: toast?.severity === "error" ? brand.color.danger : brand.color.success, color: brand.color.white, "& .MuiAlert-icon, & .MuiAlert-action": { color: brand.color.white } }}>
                     {toast?.message}
                 </Alert>
             </Snackbar>
