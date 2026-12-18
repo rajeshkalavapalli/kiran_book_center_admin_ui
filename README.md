@@ -1,5 +1,9 @@
 # kiran book center admin ui
 
+# V0.1.21
+- Products: after adding or editing a product the Products list opens afresh, with "Product added: <title>" or "Product updated: <title>"
+- Messages now show at the bottom right instead of the bottom middle: green when something worked (saved, added), red when it failed (a product that could not be saved, the "On site" switch failing)
+
 # V0.1.20
 - Product form: the web link box is removed, ISBN is marked optional, and Delivery has a choice: Delivery charged or Free shipping
 - Quotes: enter the MRP and a discount for each title, or one discount for all; the price, amount and customer saving are worked out
